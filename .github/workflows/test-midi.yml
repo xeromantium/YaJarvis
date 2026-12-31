@@ -1,0 +1,42 @@
+name: Test Midi GIRIER
+on:
+  push:
+    branches: [fix/girier-midi]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci && npm run build:panel
+      - run: rustup update stable && rustup target add aarch64-unknown-linux-musl armv7-unknown-linux-gnueabihf
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.15.2
+      - run: sudo apt-get update && sudo apt-get install -y libclang-dev
+      - run: cargo test --locked -p jarvis
+        working-directory: jarvis
+      - run: sh build.sh
+        env:
+          VERSION: 0.11.9-girier.1
+          REPO: newfpv/YaJarvis
+          STATION_ARCHES: arm64
+          JARVIS_UI: ${{ github.workspace }}/build/ui/panel
+      - run: |
+          cd build/release
+          readelf -h jarvisd-arm64 | grep AArch64
+          sha256sum jarvisd-arm64 > jarvisd-arm64.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: midi-girier-arm64
+          path: build/release/jarvisd-arm64*
+          if-no-files-found: error
